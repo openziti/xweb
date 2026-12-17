@@ -74,14 +74,14 @@ type Server struct {
 }
 
 // NewServer creates a new Server from a ServerConfig. All necessary http.Handler's will be created from the supplied
-// DemuxFactory and Registry.
+// DemuxFactory and Registry. The server uses its identity's TLS settings, with the TLS settings in the
+// ServerConfig options applied over them.
 func NewServer(instance Instance, serverConfig *ServerConfig) (*Server, error) {
 	logWriter := pfxlog.Logger().Writer()
 
 	tlsConfig := serverConfig.Identity.ServerTLSConfig()
 	tlsConfig.ClientAuth = tls.RequestClientCert
-	tlsConfig.MinVersion = uint16(serverConfig.Options.MinTLSVersion)
-	tlsConfig.MaxVersion = uint16(serverConfig.Options.MaxTLSVersion)
+	serverConfig.Options.TlsConfig.Apply(tlsConfig)
 
 	server := &Server{
 		logWriter:    logWriter,
