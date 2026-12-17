@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/michaelquigley/pfxlog"
+	"github.com/openziti/foundation/v2/tlz"
 	"github.com/openziti/identity"
 	"time"
 )
@@ -34,18 +35,20 @@ const (
 	DefaultHttpIdleTimeout  = time.Second * 5
 )
 
+// tlsSectionKey is the options key that holds a server's TLS settings.
+const tlsSectionKey = "tls"
+
+// flatTlsVersionKeys lists the TLS keys read directly from options when it has no tls section.
+var flatTlsVersionKeys = []string{tlz.MinTlsVersionKey, tlz.MaxTlsVersionKey}
+
 // TlsVersionMap is a map of configuration strings to TLS version identifiers
 var TlsVersionMap = map[string]int{
-	"TLS1.0": tls.VersionTLS10,
-	"TLS1.1": tls.VersionTLS11,
 	"TLS1.2": tls.VersionTLS12,
 	"TLS1.3": tls.VersionTLS13,
 }
 
 // ReverseTlsVersionMap is a map of TLS version identifiers to configuration strings
 var ReverseTlsVersionMap = map[int]string{
-	tls.VersionTLS10: "TLS1.0",
-	tls.VersionTLS11: "TLS1.1",
 	tls.VersionTLS12: "TLS1.2",
 	tls.VersionTLS13: "TLS1.3",
 }
@@ -284,59 +287,55 @@ func (timeoutOptions *TimeoutOptions) Validate() error {
 	return nil
 }
 
-// TlsVersionOptions represents TLS version options
+// TlsVersionOptions represents the TLS options of a server. A setting the options leave unset comes from
+// the server identity's TLS settings.
 type TlsVersionOptions struct {
-	MinTLSVersion    int
-	minTLSVersionStr string
+	// MinTLSVersion is the minimum TLS version the options set, zero when they set none.
+	MinTLSVersion int
 
-	MaxTLSVersion    int
-	maxTLSVersionStr string
+	// MaxTLSVersion is the maximum TLS version the options set, zero when they set none.
+	MaxTLSVersion int
+
+	// TlsConfig holds every TLS setting the options set.
+	TlsConfig *tlz.Config
 }
 
-// Default defaults TLS versions
+// Default clears the TLS options, which leaves every setting to the server identity.
 func (tlsVersionOptions *TlsVersionOptions) Default() {
-	tlsVersionOptions.MinTLSVersion = MinTLSVersion
-	tlsVersionOptions.MaxTLSVersion = MaxTLSVersion
+	*tlsVersionOptions = TlsVersionOptions{}
 }
 
-// Parse parses a config map
+// Parse reads the tls section of a config map. A tls section with no value is defined and sets nothing. A
+// map without a tls section is read for the flat minTLSVersion and maxTLSVersion keys.
 func (tlsVersionOptions *TlsVersionOptions) Parse(config map[interface{}]interface{}) error {
-	if interfaceVal, ok := config["minTLSVersion"]; ok {
-		var ok bool
-		if tlsVersionOptions.minTLSVersionStr, ok = interfaceVal.(string); ok {
-			if minTLSVersion, ok := TlsVersionMap[tlsVersionOptions.minTLSVersionStr]; ok {
-				tlsVersionOptions.MinTLSVersion = minTLSVersion
-			} else {
-				return fmt.Errorf("could not use value for minTLSVersion, invalid value [%s]", tlsVersionOptions.minTLSVersionStr)
+	var tlsConfig *tlz.Config
+	var err error
+
+	if tlsVal, found := config[tlsSectionKey]; found {
+		tlsConfig, err = tlz.ParseConfigSection(tlsVal)
+	} else {
+		flat := map[interface{}]interface{}{}
+		for _, key := range flatTlsVersionKeys {
+			if val, found := config[key]; found {
+				flat[key] = val
 			}
-		} else {
-			return errors.New("could not use value for minTLSVersion, not an string")
 		}
+		tlsConfig, err = tlz.ParseConfig(flat)
+	}
+	if err != nil {
+		return err
 	}
 
-	if interfaceVal, ok := config["maxTLSVersion"]; ok {
-		var ok bool
-		if tlsVersionOptions.maxTLSVersionStr, ok = interfaceVal.(string); ok {
-			if maxTLSVersion, ok := TlsVersionMap[tlsVersionOptions.maxTLSVersionStr]; ok {
-				tlsVersionOptions.MaxTLSVersion = maxTLSVersion
-			} else {
-				return fmt.Errorf("could not use value for maxTLSVersion, invalid value [%s]", tlsVersionOptions.maxTLSVersionStr)
-			}
-		} else {
-			return errors.New("could not use value for maxTLSVersion, not an string")
-		}
-	}
+	tlsVersionOptions.TlsConfig = tlsConfig
+	tlsVersionOptions.MinTLSVersion = int(tlsConfig.MinVersion)
+	tlsVersionOptions.MaxTLSVersion = int(tlsConfig.MaxVersion)
 
 	return nil
 }
 
-// Validate validates the configuration values and returns nil or error
+// Validate checks the options over the process-wide tlz settings and returns nil or an error.
 func (tlsVersionOptions *TlsVersionOptions) Validate() error {
-	if tlsVersionOptions.MinTLSVersion > tlsVersionOptions.MaxTLSVersion {
-		return fmt.Errorf("minTLSVersion [%s] must be less than or equal to maxTLSVersion [%s]", tlsVersionOptions.minTLSVersionStr, tlsVersionOptions.maxTLSVersionStr)
-	}
-
-	return nil
+	return tlsVersionOptions.TlsConfig.Merge(tlz.GetConfig()).Validate()
 }
 
 func parseIdentityConfig(identityMap map[interface{}]interface{}, pathContext string) (*identity.Config, error) {
