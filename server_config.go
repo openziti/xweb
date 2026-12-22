@@ -132,6 +132,10 @@ func (config *ServerConfig) Parse(configMap map[interface{}]interface{}, pathCon
 		} //no else, options are optional
 	}
 
+	for _, cipherSuite := range config.Options.TlsConfig.CbcSha1CipherSuites() {
+		pfxlog.Logger().Warnf("%s [%s] options.tls cipherSuites value [%s] uses CBC with SHA-1", pathContext, config.Name, cipherSuite)
+	}
+
 	return nil
 }
 
@@ -183,7 +187,7 @@ func (config *ServerConfig) Validate(registry Registry) error {
 	}
 
 	if err := config.Options.TlsVersionOptions.Validate(); err != nil {
-		return fmt.Errorf("invalid TLS version option: %v", err)
+		return fmt.Errorf("invalid TLS option: %v", err)
 	}
 
 	if err := config.Options.TimeoutOptions.Validate(); err != nil {

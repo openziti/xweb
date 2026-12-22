@@ -39,11 +39,12 @@ web:
     apis:
       - binding: my-api
     options:
-      minTLSVersion: TLS1.2
-      maxTLSVersion: TLS1.3
       readTimeout:   5s
       writeTimeout:  10s
       idleTimeout:   5s
+      tls:
+        minTLSVersion: TLS1.2
+        maxTLSVersion: TLS1.3
 ```
 
 Multiple servers can be defined, each with their own bind points, APIs, and optional identity
@@ -115,13 +116,36 @@ apis:
 
 ### Server Options
 
-| Option          | Default | Description                                                           |
-|-----------------|---------|-----------------------------------------------------------------------|
-| `minTLSVersion` | TLS1.2  | Minimum TLS version accepted by the server.                           |
-| `maxTLSVersion` | TLS1.3  | Maximum TLS version accepted by the server.                           |
-| `readTimeout`   | 5s      | Maximum duration to read the full request.                            |
-| `writeTimeout`  | 10s     | Maximum duration to write the full response.                          |
-| `idleTimeout`   | 5s      | Maximum time to wait for the next request on a keep-alive connection. |
+| Option         | Default | Description                                                           |
+|----------------|---------|-----------------------------------------------------------------------|
+| `readTimeout`  | 5s      | Maximum duration to read the full request.                            |
+| `writeTimeout` | 10s     | Maximum duration to write the full response.                          |
+| `idleTimeout`  | 5s      | Maximum time to wait for the next request on a keep-alive connection. |
+| `tls`          |         | TLS settings for the server. See the next table.                      |
+
+#### TLS Options
+
+A server uses the TLS settings of its identity. Each key in `options.tls` overrides one of them, and a
+key left out keeps the identity's value.
+
+| Option             | Description                                                                         |
+|--------------------|-------------------------------------------------------------------------------------|
+| `minTLSVersion`    | Minimum TLS version accepted by the server, `TLS1.2` or `TLS1.3`.                   |
+| `maxTLSVersion`    | Maximum TLS version accepted by the server, `TLS1.2` or `TLS1.3`.                   |
+| `curvePreferences` | Key exchange names in preference order, spelled as Go's `crypto/tls` spells them.   |
+| `cipherSuites`     | TLS 1.2 cipher suite names, spelled as Go's `crypto/tls` spells them.               |
+
+```yaml
+options:
+  tls:
+    minTLSVersion: TLS1.3
+    curvePreferences:
+      - X25519MLKEM768
+      - X25519
+```
+
+`minTLSVersion` and `maxTLSVersion` are also read directly from `options` when it has no `tls`
+section. When `options.tls` is defined, the two keys in `options` are ignored.
 
 Valid TLS version values:
 
