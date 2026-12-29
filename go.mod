@@ -3,7 +3,7 @@ module github.com/openziti/xweb/v3
 go 1.25.0
 
 require (
-	github.com/andybalholm/brotli v1.0.4
+	github.com/andybalholm/brotli v1.2.7
 	github.com/michaelquigley/pfxlog v0.6.10
 	github.com/openziti/foundation/v2 v2.0.64
 	github.com/openziti/identity v1.0.101
